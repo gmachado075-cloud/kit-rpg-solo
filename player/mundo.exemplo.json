@@ -1,0 +1,17 @@
+{
+  "titulo": "Reinos de Exemplo",
+  "subtitulo": "Dados fictícios",
+  "w": 1200, "h": 800,
+  "mar": [[0, 0], [150, 0], [130, 400], [150, 800], [0, 800]],
+  "reinos": [
+    {"n": "Reino A", "rei": "Rainha Exemplo", "idioma": "Idioma A", "cor": "#3f7fa8", "poly": [[150, 0], [650, 0], [620, 400], [650, 800], [150, 800], [130, 400]], "lx": 390, "ly": 300},
+    {"n": "Reino B", "rei": "Rei Exemplo", "idioma": "Idioma B", "cor": "#9a4a4a", "poly": [[650, 0], [1200, 0], [1200, 800], [650, 800], [620, 400]], "lx": 920, "ly": 300}
+  ],
+  "serras": [[[700, 100], [800, 160], [900, 120]]],
+  "rios": [[[700, 150], [600, 420], [420, 800]]],
+  "regiao": {"x": 450, "y": 400, "w": 300, "h": 220, "n": "Área da campanha"},
+  "lugares": [
+    {"n": "Vila Exemplo", "x": 520, "y": 500, "idiomas": "Idioma A + Idioma B", "t": "cidade"},
+    {"n": "Forte Exemplo", "x": 690, "y": 460, "idiomas": "Idioma B", "t": "forte"}
+  ]
+}

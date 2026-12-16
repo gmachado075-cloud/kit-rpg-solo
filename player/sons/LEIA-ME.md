@@ -13,3 +13,5 @@ sons/efeitos/porta/1.wav             (várias versões são sorteadas)
 Aceita mp3, m4a, ogg, opus, wav, flac, aac e webm. Um arquivo solto também vale: `efeitos/sino.wav` vira "sino". Depois de mudar algo, aperte F5 na página e "Tocar tudo".
 
 Use músicas suas, compradas ou de licença livre. Não repasse o kit com as músicas de outras pessoas dentro.
+
+Quer que o Claude crie um instrumento? Veja [CRIAR_INSTRUMENTOS.md](../CRIAR_INSTRUMENTOS.md).
