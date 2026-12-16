@@ -1,0 +1,23 @@
+{
+  "titulo": "Clareira de Exemplo",
+  "subtitulo": "Dados fictícios · 1 quadrado = 1,5 m",
+  "cols": 10, "rows": 8,
+  "base": "#3d4f2f",
+  "terreno": [
+    {"t": "trilha", "x": 0, "y": 4, "w": 10, "h": 1},
+    {"t": "agua", "x": 0, "y": 7, "w": 10, "h": 1},
+    {"t": "parede", "x": 7, "y": 0, "w": 3, "h": 1},
+    {"t": "arvore", "x": 1, "y": 1},
+    {"t": "pedra", "x": 5, "y": 2},
+    {"t": "fogueira", "x": 4, "y": 3},
+    {"t": "barraca", "x": 2, "y": 2},
+    {"t": "texto", "x": 8, "y": 1, "s": "muro"}
+  ],
+  "areas": [{"cor": "#c04040", "op": 0.25, "celulas": [[6, 4], [7, 4]]}],
+  "fichas": [
+    {"n": "Heroína", "l": "H", "lado": "grupo", "x": 3, "y": 4, "estado": "ok"},
+    {"n": "Guia", "l": "G", "lado": "aliado", "x": 3, "y": 5, "estado": "ferido"},
+    {"n": "Bandido", "l": "B", "lado": "inimigo", "x": 7, "y": 4, "estado": "ok"},
+    {"n": "Viajante", "l": "V", "lado": "neutro", "x": 9, "y": 5, "estado": "rendido"}
+  ]
+}

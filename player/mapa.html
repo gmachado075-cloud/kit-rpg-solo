@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="pt-br"><head><meta charset="utf-8"><title>Mapa</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#15130f;color:#e8dcc0;font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:10px 0 0;font-size:20px;letter-spacing:1px}#sub{opacity:.7;font-size:13px;margin-bottom:6px}
+#wrap{width:96vw;display:flex;justify-content:center}svg{width:100%;height:auto;max-height:80vh;border:3px solid #6b5a3a;border-radius:4px;background:#000}
+#leg{display:flex;flex-wrap:wrap;gap:6px 14px;font:12px sans-serif;margin:8px;justify-content:center}
+#leg span{display:flex;align-items:center;gap:5px}#leg i{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid}
+text{font-family:sans-serif}
+#tabs{margin-top:8px}#tabs button{background:#2a2418;color:#e8dcc0;border:1px solid #6b5a3a;padding:4px 14px;cursor:pointer;font:13px sans-serif}#tabs button.on{background:#6b5a3a}
+</style></head><body>
+<div id="tabs"><button data-v="combate" class="on">Combate</button><button data-v="regiao">Região</button><button data-v="mundo">Reinos</button></div><h1 id="t"></h1><div id="sub"></div><div id="wrap"><svg id="m"></svg></div><div id="leg"></div>
+<script>
+const S=44,PAD=26,NS="http://www.w3.org/2000/svg";
+const COR={grupo:"#3a8dde",aliado:"#3fb26a",inimigo:"#d9473f",neutro:"#d9b13f"};
+const svg=document.getElementById("m");let last="";
+function el(n,a,p=svg){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+function tx(s,a,p=svg){const e=el("text",a,p);e.textContent=s;return e}
+function draw(d){
+ const W=d.cols*S,H=d.rows*S;svg.innerHTML="";svg.setAttribute("viewBox",`0 0 ${W+PAD*2} ${H+PAD*2}`);
+ const g=el("g",{transform:`translate(${PAD},${PAD})`});
+ el("rect",{width:W,height:H,fill:d.base||"#3d4f2f"},g);
+ for(let i=0;i<d.cols*d.rows*0.6;i++){const r=(i*9301+49297)%233280/233280,q=(i*7919+13)%233280/233280;el("circle",{cx:r*W,cy:q*H,r:2+(i%3),fill:"#000",opacity:.07},g)}
+ for(const t of d.terreno||[]){const x=t.x*S,y=t.y*S,w=(t.w||1)*S,h=(t.h||1)*S;
+  if(t.t==="trilha")el("rect",{x,y,width:w,height:h,fill:"#8a7650",opacity:.9},g);
+  else if(t.t==="agua"){el("rect",{x,y,width:w,height:h,fill:"#2d6a99"},g);for(let k=0;k<w/S*2;k++)el("path",{d:`M${x+k*S/2+4} ${y+h/2} q6 -6 12 0 t12 0`,stroke:"#8cc3e8",fill:"none",opacity:.5},g)}
+  else if(t.t==="arvore"){el("circle",{cx:x+S/2+3,cy:y+S/2+4,r:S*.42,fill:"#000",opacity:.25},g);el("circle",{cx:x+S/2,cy:y+S/2,r:S*.42,fill:"#1f4a22"},g);el("circle",{cx:x+S/2-6,cy:y+S/2-6,r:S*.2,fill:"#2f6b30"},g)}
+  else if(t.t==="pedra"){el("ellipse",{cx:x+S/2,cy:y+S/2,rx:S*.38,ry:S*.3,fill:"#7d7d7d"},g);el("ellipse",{cx:x+S/2-5,cy:y+S/2-5,rx:S*.15,ry:S*.1,fill:"#a9a9a9"},g)}
+  else if(t.t==="fogueira"){el("circle",{cx:x+S/2,cy:y+S/2,r:S*.7,fill:"#ff8a1f",opacity:.18},g);el("circle",{cx:x+S/2,cy:y+S/2,r:S*.3,fill:"#4a3a2a"},g);el("path",{d:`M${x+S/2} ${y+S/2-14} q10 12 0 22 q-10 -10 0 -22`,fill:"#ff9a2a"},g)}
+  else if(t.t==="barraca"){el("path",{d:`M${x} ${y+h} L${x+w/2} ${y} L${x+w} ${y+h}Z`,fill:"#b8a27a",stroke:"#5b4a2c","stroke-width":2},g)}
+  else if(t.t==="parede")el("rect",{x,y,width:w,height:h,fill:"#4a4a4a",stroke:"#222"},g);
+  else if(t.t==="texto")tx(t.s,{x:x+4,y:y+16,fill:"#fff","font-size":13},g);
+ }
+ for(const a of d.areas||[])for(const c of a.celulas)el("rect",{x:c[0]*S,y:c[1]*S,width:S,height:S,fill:a.cor||"#fff",opacity:a.op||.25},g);
+ for(let i=0;i<=d.cols;i++)el("line",{x1:i*S,y1:0,x2:i*S,y2:H,stroke:"#000",opacity:.28},g);
+ for(let j=0;j<=d.rows;j++)el("line",{x1:0,y1:j*S,x2:W,y2:j*S,stroke:"#000",opacity:.28},g);
+ for(let i=0;i<d.cols;i++)tx(String.fromCharCode(65+i),{x:PAD+i*S+S/2,y:17,"text-anchor":"middle",fill:"#cdbf9a","font-size":13});
+ for(let j=0;j<d.rows;j++)tx(j+1,{x:PAD/2,y:PAD+j*S+S/2+4,"text-anchor":"middle",fill:"#cdbf9a","font-size":13});
+ const leg=new Set();
+ for(const f of d.fichas||[]){
+  const cx=f.x*S+S/2,cy=f.y*S+S/2,c=COR[f.lado]||"#aaa",e=f.estado||"ok",gg=el("g",{},g);
+  const dead=e==="morto",down=e==="caido"||e==="inconsciente";
+  gg.setAttribute("opacity",dead?.55:e==="oculto"?.45:1);
+  el("circle",{cx,cy,r:S*.4,fill:dead?"#222":c,stroke:e==="ferido"?"#ff4040":"#fff","stroke-width":e==="ferido"?4:2,"stroke-dasharray":e==="oculto"?"4 3":""},gg);
+  tx(dead?"✕":down?"…":f.l,{x:cx,y:cy+6,"text-anchor":"middle",fill:"#fff","font-size":18,"font-weight":"bold"},gg);
+  if(e==="rendido")tx("🏳",{x:cx+10,y:cy-10,"font-size":14},gg);
+  if(e!=="ok"&&e!=="morto")tx(e,{x:cx,y:cy+S*.4+11,"text-anchor":"middle",fill:"#fff","font-size":10,stroke:"#000","stroke-width":.4},gg);
+  const ti=document.createElementNS(NS,"title");ti.textContent=f.n+" ("+e+")";gg.appendChild(ti);
+  leg.add(f.lado)}
+ document.getElementById("t").textContent=d.titulo||"";document.getElementById("sub").textContent=d.subtitulo||"";
+ const L=document.getElementById("leg");L.innerHTML="";
+ const nomes={grupo:"Grupo",aliado:"Aliado",inimigo:"Inimigo",neutro:"Neutro"};
+ for(const k of leg)L.innerHTML+=`<span><i style="background:${COR[k]};border-color:#fff"></i>${nomes[k]}</span>`;
+ L.innerHTML+=`<span>${(d.fichas||[]).map(f=>f.l+"="+f.n).join(" · ")}</span>`;
+}
+async function poll(){try{const r=await fetch("mapa.json?"+Date.now(),{cache:"no-store"});const s=await r.text();if(s!==last){last=s;dataC=JSON.parse(s);if(view==="combate")render()}}catch(e){}}
+poll();setInterval(poll,2500);
+
+let view="combate",lastR="",dataC=null,dataR=null;
+function path(pts){return pts.map((p,i)=>(i?"L":"M")+p[0]+" "+p[1]).join(" ")}
+function drawRegion(d){
+ svg.innerHTML="";svg.setAttribute("viewBox",`0 0 ${d.w} ${d.h}`);
+ el("rect",{width:d.w,height:d.h,fill:"#c9b98a"});
+ for(let i=0;i<260;i++){const r=(i*9301+49297)%233280/233280,q=(i*7919+13)%233280/233280;el("circle",{cx:r*d.w,cy:q*d.h,r:1.5+(i%3),fill:"#7a6840",opacity:.12})}
+ el("polygon",{points:d.montanhas.map(p=>p.join(",")).join(" "),fill:"#8a7d63",stroke:"#5b4f38","stroke-width":3,opacity:.9});
+ for(let i=0;i<40;i++){const r=(i*6151+11)%1000/1000,q=(i*3571+7)%1000/1000,x=540+r*440,y=30+q*230;el("path",{d:`M${x-12} ${y+10} L${x} ${y-12} L${x+12} ${y+10}`,stroke:"#4a3f2a",fill:"none","stroke-width":2,opacity:.6})}
+ for(const a of d.agua)el("path",{d:path(a.pts),stroke:"#3b7fb0","stroke-width":a.nome==="Rio"?9:5,fill:"none","stroke-linecap":"round",opacity:.9});
+ for(const e of d.estradas)el("path",{d:path(e.pts),stroke:"#5b3f1c","stroke-width":4,fill:"none","stroke-dasharray":e.tipo==="incerta"?"4 10":"14 7"});
+ for(const l of d.lugares){
+  const c=l.estado==="atual"?"#d9473f":l.estado==="visitado"?"#2b5fa0":"#6b6b6b",g=el("g",{opacity:l.estado==="rumor"?.75:1});
+  if(l.t==="cidade"){el("rect",{x:l.x-14,y:l.y-14,width:28,height:28,fill:c,stroke:"#fff","stroke-width":2},g);el("path",{d:`M${l.x-14} ${l.y-14} L${l.x} ${l.y-26} L${l.x+14} ${l.y-14}Z`,fill:c,stroke:"#fff","stroke-width":2},g)}
+  else if(l.t==="forte"||l.t==="castelo"){el("rect",{x:l.x-16,y:l.y-12,width:32,height:24,fill:c,stroke:"#fff","stroke-width":2,"stroke-dasharray":l.estado==="rumor"?"4 3":""},g);for(const k of[-16,-5,6])el("rect",{x:l.x+k,y:l.y-20,width:9,height:8,fill:c},g)}
+  else if(l.t==="acampamento"){el("path",{d:`M${l.x-16} ${l.y+12} L${l.x} ${l.y-16} L${l.x+16} ${l.y+12}Z`,fill:c,stroke:"#fff","stroke-width":2},g);el("circle",{cx:l.x,cy:l.y+22,r:10,fill:"#ff9a2a",opacity:.8},g)}
+  else if(l.t==="desconhecido")tx("?",{x:l.x,y:l.y+14,"text-anchor":"middle","font-size":42,fill:c,"font-weight":"bold"},g);
+  else el("circle",{cx:l.x,cy:l.y,r:9,fill:c,stroke:"#fff","stroke-width":2},g);
+  tx(l.n,{x:l.x,y:l.y+(l.t==="acampamento"?44:l.t==="cidade"?34:30),"text-anchor":"middle","font-size":15,"font-weight":"bold",fill:"#2b2112",stroke:"#e6d9b0","stroke-width":3,"paint-order":"stroke"},g);
+  const ti=document.createElementNS(NS,"title");ti.textContent=l.n+" — "+(l.nota||"")+" ("+l.estado+")";g.appendChild(ti)}
+ const df=el("defs",{});const f=el("filter",{id:"bl",x:"-50%",y:"-50%",width:"200%",height:"200%"},df);el("feGaussianBlur",{stdDeviation:28},f);
+ for(const n of d.nevoa||[])el("circle",{cx:n.cx,cy:n.cy,r:n.r,fill:"#e8e0cc",opacity:.88,filter:"url(#bl)"});
+ tx("N ↑",{x:d.w-50,y:34,"font-size":20,"font-weight":"bold",fill:"#3a2f1a"});
+ document.getElementById("t").textContent=d.titulo||"";document.getElementById("sub").textContent=d.subtitulo||"";
+ document.getElementById("leg").innerHTML='<span><i style="background:#d9473f;border-color:#fff"></i>Atual</span><span><i style="background:#2b5fa0;border-color:#fff"></i>Visitado</span><span><i style="background:#6b6b6b;border-color:#fff"></i>Rumor</span><span>Passe o mouse nos lugares</span>';
+}
+function render(){if(view==="combate"&&dataC)draw(dataC);else if(view==="regiao"&&dataR)drawRegion(dataR);else if(view==="mundo"&&dataM)drawWorld(dataM)}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{view=b.dataset.v;document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));render()});
+async function pollR(){try{const r=await fetch("regiao.json?"+Date.now(),{cache:"no-store"});const s=await r.text();if(s!==lastR){lastR=s;dataR=JSON.parse(s);if(view==="regiao")render()}}catch(e){}}
+pollR();setInterval(pollR,2500);
+
+let lastM="",dataM=null;
+function drawWorld(d){
+ svg.innerHTML="";svg.setAttribute("viewBox",`0 0 ${d.w} ${d.h}`);
+ el("rect",{width:d.w,height:d.h,fill:"#d6c79c"});
+ const df=el("defs",{});
+ d.reinos.forEach((r,i)=>{const c=el("clipPath",{id:"cp"+i},df);el("polygon",{points:r.poly.map(p=>p.join(",")).join(" ")},c)});
+ el("polygon",{points:d.mar.map(p=>p.join(",")).join(" "),fill:"#4d7fa3"});
+ for(let i=0;i<30;i++)el("path",{d:`M${20+(i%3)*35} ${30+i*26} q8 -6 16 0 t16 0`,stroke:"#a9cde6",fill:"none",opacity:.5});
+ d.reinos.forEach((r,i)=>{const pts=r.poly.map(p=>p.join(",")).join(" ");
+  el("polygon",{points:pts,fill:r.cor,opacity:.35});
+  el("polygon",{points:pts,fill:"none",stroke:r.cor,"stroke-width":36,opacity:.35,"clip-path":`url(#cp${i})`});});
+ d.reinos.forEach(r=>el("polygon",{points:r.poly.map(p=>p.join(",")).join(" "),fill:"none",stroke:"#3a2f1a","stroke-width":2,"stroke-dasharray":"10 5"}));
+ for(const s of d.serras){for(let k=0;k<s.length-1;k++){const[a,b]=[s[k],s[k+1]];for(let t=0;t<1;t+=.14){const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;el("path",{d:`M${x-12} ${y+8} L${x} ${y-14} L${x+12} ${y+8}Z`,fill:"#7a6a4e",stroke:"#3a2f1a","stroke-width":1.5})}}}
+ for(const r of d.rios)el("path",{d:path(r),stroke:"#3b7fb0","stroke-width":6,fill:"none","stroke-linecap":"round"});
+ const g=d.regiao;el("rect",{x:g.x,y:g.y,width:g.w,height:g.h,fill:"none",stroke:"#d9473f","stroke-width":3,"stroke-dasharray":"6 4"});
+ tx(g.n,{x:g.x+6,y:g.y+g.h-8,fill:"#d9473f","font-size":14,"font-weight":"bold"});
+ for(const r of d.reinos){tx(r.n.toUpperCase(),{x:r.lx,y:r.ly,"text-anchor":"middle","font-size":24,"font-weight":"bold",fill:"#2b2112","letter-spacing":3,stroke:"#e6d9b0","stroke-width":4,"paint-order":"stroke"});
+  tx(r.rei,{x:r.lx,y:r.ly+20,"text-anchor":"middle","font-size":13,fill:"#2b2112","font-style":"italic",stroke:"#e6d9b0","stroke-width":3,"paint-order":"stroke"});
+  tx("idioma: "+r.idioma,{x:r.lx,y:r.ly+37,"text-anchor":"middle","font-size":13,fill:"#3a2f1a",stroke:"#e6d9b0","stroke-width":3,"paint-order":"stroke"});}
+ for(const l of d.lugares){const gg=el("g",{});
+  if(l.t==="castelo"||l.t==="forte"){el("rect",{x:l.x-9,y:l.y-7,width:18,height:14,fill:"#3a2f1a"},gg);for(const k of[-9,-2,5])el("rect",{x:l.x+k,y:l.y-12,width:4,height:5,fill:"#3a2f1a"},gg)}
+  else el("circle",{cx:l.x,cy:l.y,r:l.t==="cidade"?7:5,fill:"#3a2f1a",stroke:"#fff","stroke-width":2},gg);
+  tx(l.n,{x:l.x+11,y:l.y+4,"font-size":13,"font-weight":"bold",fill:"#1e170c",stroke:"#e6d9b0","stroke-width":3,"paint-order":"stroke"},gg);
+  const ti=document.createElementNS(NS,"title");ti.textContent=l.n+" — fala: "+l.idiomas;gg.appendChild(ti)}
+ tx("N ↑",{x:d.w-60,y:36,"font-size":22,"font-weight":"bold",fill:"#2b2112"});
+ document.getElementById("t").textContent=d.titulo;document.getElementById("sub").textContent=d.subtitulo;
+ document.getElementById("leg").innerHTML='<span>Faixa colorida dupla na fronteira = fala os dois idiomas</span><span style="color:#d9473f">▭ área da campanha (aba Região)</span><span>Passe o mouse nas cidades para ver os idiomas</span>';
+}
+async function pollM(){try{const r=await fetch("mundo.json?"+Date.now(),{cache:"no-store"});const s=await r.text();if(s!==lastM){lastM=s;dataM=JSON.parse(s);if(view==="mundo")render()}}catch(e){}}
+pollM();setInterval(pollM,2500);
+</script></body></html>

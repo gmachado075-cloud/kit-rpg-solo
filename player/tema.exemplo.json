@@ -1,0 +1,10 @@
+{
+  "musica": "taverna",
+  "sala": "pequena",
+  "ambiente": null,
+  "volume": {"musica": 60, "ambiente": 100, "efeitos": 100},
+  "espaco": {"ouvinte": [0, 0], "olhando": "norte", "fontes": [{"som": "chuva", "dir": "atrás", "dist": 7, "vol": 0.6}]},
+  "texto": 400,
+  "efeito": [{"som": "porta", "em": 300, "dir": "direita", "dist": 4}],
+  "tempo": {"fixo": 3, "total": 0.0015, "caractere": 0.026}
+}

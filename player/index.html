@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Player do RPG</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#14110f;color:#e9e1d3;padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+  h1{font-size:20px;margin:0}
+  .layers{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:12px;width:100%;max-width:980px}
+  .layer{background:#1d1814;border:1px solid #3a2f26;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px}
+  .layer h2{font-size:14px;margin:0;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
+  .pl.hid{display:none}
+  .pl{width:100%;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden}
+  .pl iframe{width:100%;height:100%}
+  .now{font-size:13px;min-height:18px}
+  button{background:#3a2f26;color:#e9e1d3;border:1px solid #6b5846;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:13px}
+  button:hover{background:#4d3f33}
+  .opts{display:flex;flex-wrap:wrap;gap:5px}
+  .opts button.active{background:#7a5a2e;border-color:#c79a4b}
+  input[type=range]{width:100%}
+  #status{font-size:12px;opacity:.7}
+  #top{display:flex;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<h1>Player do RPG</h1>
+<div id="top"><button id="start">▶ Tocar tudo</button><button id="stop">⏸ Pausar tudo</button><label style="font-size:13px">Reverb da sala nos outros sons <input type="range" id="rev" min="0" max="100" value="100" style="width:140px"></label></div>
+<div class="layers" id="layers"></div>
+<div class="layer" id="fxpanel" style="width:100%;max-width:980px">
+  <h2>Efeitos (sons curtos)</h2>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <label style="font-size:13px">Volume <input type="range" id="vol_fx" min="0" max="100" value="60" style="width:160px"></label>
+    <select id="fxsel" style="background:#3a2f26;color:#e9e1d3;border:1px solid #6b5846;border-radius:6px;padding:5px"></select>
+    <button id="fxtest">Testar</button>
+    <span class="now" id="fxnow">nenhum efeito ainda</span>
+  </div>
+</div>
+<div class="layer" id="s3panel" style="width:100%;max-width:980px;flex-direction:row;gap:14px;align-items:flex-start">
+  <canvas id="radar" width="220" height="220" style="background:#0f0c0a;border-radius:8px;border:1px solid #3a2f26"></canvas>
+  <div style="flex:1"><h2>Som 3D (use fone)</h2><div class="now" id="s3info">sem fontes posicionadas</div>
+  <div style="font-size:12px;opacity:.6">O círculo é você; para cima é para onde está olhando. Anel = 10 m. Usa o volume do Ambiente.</div></div>
+</div>
+<div id="status">Carregando…</div>
+<script>
+const LAYERS=[{k:'musica',t:'Música'},{k:'sala',t:'Reverberação da sala'},{k:'ambiente',t:'Ambiente'}];
+let CFG=null, started=false, L={};
+const SOM=p=>'sons/'+p.split('/').map(encodeURIComponent).join('/');
+// ---- Reverb da sala: música e ambiente (arquivos locais) passam por uma sala simulada; a camada "sala" decide qual ----
+const ROOMS={
+  pequena:{rt:.45,dark:6000,flutter:0,   pre:.004,wet:.25},
+  grande: {rt:3.6,dark:4500,flutter:0,   pre:.040,wet:.5},
+  curva:  {rt:2.6,dark:3800,flutter:.11, pre:.020,wet:.45},
+  corredor:{rt:1.7,dark:4200,flutter:.075,pre:.010,wet:.4},
+  cripta: {rt:5.5,dark:2200,flutter:0,   pre:.030,wet:.55}
+};
+const R={ctx:null,bus:null,conv:null,dry:null,wet:null,room:null,scale:1};
+function makeIR(ctx,p){
+  const sr=ctx.sampleRate, len=Math.floor(sr*(p.rt*1.15+p.pre)), buf=ctx.createBuffer(2,len,sr);
+  for(let c=0;c<2;c++){
+    const d=buf.getChannelData(c); let lp=0;
+    for(let i=0;i<len;i++){
+      const t=i/sr-p.pre; if(t<0){d[i]=0;continue;}
+      const env=Math.exp(-6.91*t/p.rt);
+      const a=Math.min(.98,Math.max(.05,Math.exp(-2*Math.PI*(p.dark*Math.exp(-t/(p.rt*.6)))/sr)));
+      lp=a*lp+(1-a)*(Math.random()*2-1);
+      d[i]=lp*env*(t<.08?t/.08:1)*3;
+    }
+    if(p.flutter){ for(let n=1;n*p.flutter<p.rt;n++){ const at=Math.floor(sr*(p.pre+n*p.flutter*(1+(c?.04:0))));
+      for(let j=0;j<30&&at+j<len;j++) d[at+j]+=(.9-j*.03)*Math.exp(-6.91*n*p.flutter/p.rt)*(j%2?-1:1); } }
+  }
+  return buf;
+}
+function revStart(){
+  if(R.ctx) return; const ctx=R.ctx=new (window.AudioContext||window.webkitAudioContext)();
+  R.bus=ctx.createGain(); R.conv=ctx.createConvolver(); R.dry=ctx.createGain(); R.wet=ctx.createGain();
+  R.bus.connect(R.dry); R.dry.connect(ctx.destination); R.bus.connect(R.conv); R.conv.connect(R.wet); R.wet.connect(ctx.destination);
+  R.wet.gain.value=0; R.dry.gain.value=1;
+}
+function revRoom(key){ // chamado quando a camada "sala" muda
+  R.room=ROOMS[key]?key:null; if(!R.ctx) return; const p=ROOMS[R.room];
+  const t=R.ctx.currentTime;
+  if(!p){ R.wet.gain.setTargetAtTime(0,t,.6); R.dry.gain.setTargetAtTime(1,t,.6); return; }
+  R.conv.buffer=makeIR(R.ctx,p);
+  const w=p.wet*R.scale; R.wet.gain.setTargetAtTime(w,t,.6); R.dry.gain.setTargetAtTime(1-w*.5,t,.6);
+}
+function revScale(v){ R.scale=v; if(R.ctx) revRoom(R.room); }
+const $=id=>document.getElementById(id);
+
+async function init(){
+  CFG=await (await fetch('config.json?'+Date.now(),{cache:'no-store'})).json();
+  const root=$('layers');
+  LAYERS.forEach(({k,t})=>{
+    const d=document.createElement('div'); d.className='layer';
+    d.innerHTML=`<h2>${t}</h2><div class="now" id="now_${k}">desligado</div>
+      <input type="range" id="vol_${k}" min="0" max="100" value="${CFG.volumes[k]}">
+      <div class="opts" id="opts_${k}"></div><button id="skip_${k}">Pular faixa</button>`;
+    root.appendChild(d);
+    const o=d.querySelector('.opts');
+    const off=document.createElement('button'); off.textContent='Desligar'; off.onclick=()=>setLayer(k,null); o.appendChild(off);
+    Object.entries(CFG[k]).forEach(([key,v])=>{const b=document.createElement('button'); b.textContent=v.nome; b.dataset.key=key; b.onclick=()=>setLayer(k,key); o.appendChild(b);});
+    L[k]={key:null,want:null,idx:0,user:CFG.volumes[k],cur:0,fade:null,ready:false,audio:null,gain:null,
+      dm:1, setVol(v){ if(this.gain) this.gain.gain.value=v*this.dm/100; },
+      play(){ this.audio.play().catch(()=>{}); },
+      pause(){ this.audio.pause(); }};
+    $('vol_'+k).oninput=e=>{L[k].user=+e.target.value; if(L[k].key){L[k].cur=L[k].user; L[k].ready&&L[k].setVol(L[k].user);} if(k==='ambiente'&&typeof s3Update==='function') s3Update();};
+    $('skip_'+k).onclick=()=>{if(started&&L[k].key){L[k].idx++; load(k);}};
+  });
+  ['vol_sala','skip_sala'].forEach(i=>$(i).style.display='none');
+  setInterval(poll,1000); poll();
+}
+function marca(k){document.querySelectorAll('#opts_'+k+' button').forEach(b=>b.classList.toggle('active',b.dataset.key==L[k].want));}
+function mkLocal(k){ const l=L[k]; const a=new Audio(); a.loop=(k!=='musica'); a.preload='auto';
+  if(k==='musica') a.addEventListener('ended',()=>{ if(a!==l.audio) return; const n=(CFG[k][l.key]||{ids:[]}).ids.length; if(!l.key||!n) return;
+    if(n>1){ let j; do{ j=Math.floor(Math.random()*n); }while(j===l.idx); l.idx=j; } load(k); });
+  a.addEventListener('playing',()=>{ l.erros=0; });
+  a.addEventListener('error',()=>{ if(a!==l.audio||!l.key) return; const n=CFG[k][l.key].ids.length; l.erros=(l.erros||0)+1;
+    if(l.erros>=n){ $('now_'+k).textContent='Não consegui tocar: '+CFG[k][l.key].nome; return; } l.idx++; load(k); });
+  const src=R.ctx.createMediaElementSource(a); const g=R.ctx.createGain(); g.gain.value=0; src.connect(g); g.connect(R.bus); return {a,g}; }
+function localStart(){
+  revStart(); if(R.ctx.state==='suspended') R.ctx.resume();
+  ['musica','ambiente'].forEach(k=>{ const l=L[k]; if(l.audio) return; const o=mkLocal(k); l.audio=o.a; l.gain=o.g; l.ready=true; });
+}
+function xfade(k,key){ const l=L[k]; clearInterval(l.fade); const old={a:l.audio,g:l.gain}; const n=mkLocal(k);
+  l.audio=n.a; l.gain=n.g; l.key=key; l.idx=0; load(k);
+  const t=R.ctx.currentTime, T=2.5, target=l.user*l.dm/100;
+  old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value,t); old.g.gain.linearRampToValueAtTime(0,t+T);
+  n.g.gain.setValueAtTime(0,t); n.g.gain.linearRampToValueAtTime(target,t+T); l.cur=l.user;
+  setTimeout(()=>{ old.a.pause(); old.a.removeAttribute('src'); old.a.load(); try{old.g.disconnect();}catch(e){} },T*1000+300); }
+function load(k){
+  const l=L[k], item=CFG[k][l.key]; if(!item) return;
+  if(l.idx>=item.ids.length) l.idx=0;
+  l.audio.src=SOM(item.ids[l.idx]); l.audio.play().catch(()=>{});
+  $('now_'+k).textContent='Tocando: '+item.nome;
+}
+function fadeTo(k,v,ms,cb){
+  const l=L[k]; clearInterval(l.fade); const from=l.cur, steps=15; let i=0;
+  l.fade=setInterval(()=>{i++; l.cur=from+(v-from)*i/steps; l.setVol(Math.round(l.cur));
+    if(i>=steps){clearInterval(l.fade); cb&&cb();}},ms/steps);
+}
+function setLayer(k,key){
+  const l=L[k]; l.want=key; marca(k);
+  if(!started) return;
+  if(key!==null&&!CFG[k][key]){ $('now_'+k).textContent='Não existe: '+key; return; }
+  if(k==='sala'){ l.key=key; revRoom(key); $('now_sala').textContent=key?CFG.sala[key].nome:'desligado'; return; }
+  if(!l.ready||key===l.key) return; l.erros=0;
+  if(key===null){ fadeTo(k,0,1500,()=>{l.pause(); l.key=null; $('now_'+k).textContent='desligado';}); return; }
+  const go=()=>{l.key=key; l.idx=0; load(k); fadeTo(k,l.user,1500);};
+  if(l.key===null){ l.cur=0; l.setVol(0); go(); } else xfade(k,key);
+}
+$('rev').oninput=e=>revScale(e.target.value/100);
+$('start').onclick=()=>{ started=true; localStart(); LAYERS.forEach(({k})=>{const w=L[k].want; L[k].key=null; if(w!==null) setLayer(k,w);}); s3Update(); };
+$('stop').onclick=()=>{ Object.keys(S3.srcs).forEach(s3Kill); started=false; LAYERS.forEach(({k})=>{const l=L[k]; if(l.ready){l.pause(); l.key=null; $('now_'+k).textContent='pausado';}}); };
+async function poll(){
+  try{ if(started){ if(R.ctx&&R.ctx.state==='suspended') R.ctx.resume(); ['musica','ambiente'].forEach(k=>{ const l=L[k]; if(l&&l.audio&&l.key&&l.audio.paused&&!l.audio.ended) l.audio.play().catch(()=>{}); }); }
+    const j=await (await fetch('tema.json?'+Date.now(),{cache:'no-store'})).json();
+    const want={musica:j.musica??j.tema??null, sala:j.sala??null, ambiente:j.ambiente??null};
+    LAYERS.forEach(({k})=>{ if(!L[k]) return; const w=want[k]===null?null:String(want[k]);
+      // só obedece o arquivo quando ele MUDA; assim os seus cliques manuais não são desfeitos a cada 3 s
+      if(L[k].seen===undefined||w!==L[k].seen){ L[k].seen=w; setLayer(k,w); }
+      else if(started&&L[k].want===w&&w!==L[k].key) setLayer(k,w); });
+    const dv=j.volume||{}; LAYERS.forEach(({k})=>{ const l=L[k]; if(!l) return; const f=(dv[k]??100)/100; if(f!==l.dm){ l.dm=f; if(l.ready&&l.key) l.setVol(l.cur); } });
+    FX.dm=((j.volume||{}).efeitos??100)/100; { const tp=j.tempo||{}; FX.kfix=tp.fixo??3; FX.ktot=tp.total??0.0015; FX.kchar=tp.caractere??0.026; FX.base=(j.efeito_atraso!=null)?+j.efeito_atraso:(FX.kfix+FX.ktot*(+j.texto||0)); } fxPoll(j);
+    s3Poll(j);
+    $('status').textContent='No arquivo: música='+want.musica+' · sala='+want.sala+' · ambiente='+want.ambiente+' ('+new Date().toLocaleTimeString()+')';
+  }catch(e){ $('status').textContent='Não achei tema.json (servidor desligado?).'; }
+}
+
+// ---- Som 3D: fontes de ambiente posicionadas em volta do ouvinte (tema.json -> "espaco") ----
+const S3={srcs:{},cfg:null,mapa:null};
+const CELL=1.5, RADAR_M=30;
+const ABS={norte:0,nordeste:45,leste:90,sudeste:135,sul:180,sudoeste:225,oeste:270,noroeste:315};
+const REL={frente:0,direita:90,'atrás':180,atras:180,esquerda:270,'frente-direita':45,'frente-esquerda':315,'atrás-direita':135,'atras-direita':135,'atrás-esquerda':225,'atras-esquerda':225};
+function cellPos(c){ if(Array.isArray(c)) return {x:c[0]*CELL+CELL/2, z:c[1]*CELL+CELL/2};
+  const m=/^([A-Za-z])(\d+)$/.exec(String(c).trim()); if(!m) return null;
+  return {x:(m[1].toUpperCase().charCodeAt(0)-65)*CELL+CELL/2, z:(+m[2]-1)*CELL+CELL/2}; }
+function facingDeg(){ const o=S3.cfg&&S3.cfg.olhando; return typeof o==='number'?o:(ABS[o]??0); }
+function vec(deg){ const r=deg*Math.PI/180; return {x:Math.sin(r), z:-Math.cos(r)}; }
+function ficha(n){ return S3.mapa&&(S3.mapa.fichas||[]).find(f=>f.n.toLowerCase()===String(n).toLowerCase()); }
+function listenerPos(){ const o=S3.cfg&&S3.cfg.ouvinte; if(o==null) return {x:0,z:0};
+  if(typeof o==='string'){ const f=ficha(o); if(f) return cellPos([f.x,f.y]); } return cellPos(o)||{x:0,z:0}; }
+function srcPos(f){
+  if(f.ficha){ const t=ficha(f.ficha); if(t) return cellPos([t.x,t.y]); }
+  if(f.pos!=null){ const p=cellPos(f.pos); if(p) return p; }
+  const L=listenerPos(); let deg=0; const d=f.dir;
+  if(typeof d==='number') deg=d; else if(d in REL) deg=facingDeg()+REL[d]; else if(d in ABS) deg=ABS[d];
+  const v=vec(deg), dist=f.dist??8; return {x:L.x+v.x*dist, z:L.z+v.z*dist}; }
+function s3Make(f){
+  const item=CFG.ambiente[f.som]; if(!item) return null; const ctx=R.ctx;
+  const a=new Audio(); a.loop=true; a.preload='auto';
+  // cada fonte começa num ponto diferente da faixa: duas cópias do mesmo som soam como dois lugares, não um eco
+  a.addEventListener('loadedmetadata',()=>{ if(isFinite(a.duration)&&a.duration>20) a.currentTime=Math.random()*(a.duration-10); },{once:true});
+  a.src=SOM(item.ids[0]);
+  const src=ctx.createMediaElementSource(a), g=ctx.createGain(), lp=ctx.createBiquadFilter(), p=ctx.createPanner(), send=ctx.createGain();
+  g.gain.value=0; lp.type='lowpass'; lp.frequency.value=18000;
+  p.panningModel='HRTF'; p.distanceModel='inverse'; p.refDistance=2; p.rolloffFactor=1; p.maxDistance=500;
+  send.gain.value=0;
+  src.connect(g); g.connect(lp); lp.connect(p); p.connect(ctx.destination); p.connect(send); send.connect(R.conv);
+  a.play().catch(()=>{}); return {a,g,lp,p,send,f};
+}
+function s3Kill(k){ const s=S3.srcs[k]; if(!s) return; delete S3.srcs[k]; const t=R.ctx.currentTime;
+  s.g.gain.setTargetAtTime(0,t,.4); setTimeout(()=>{ s.a.pause(); s.a.src=''; try{s.p.disconnect();s.send.disconnect();}catch(e){} },2000); }
+function s3Update(){
+  if(!R.ctx||!started){ s3Draw(); return; }
+  const ctx=R.ctx, t=ctx.currentTime, cfg=S3.cfg, fontes=(cfg&&cfg.fontes)||[];
+  const Lp=listenerPos(), fw=vec(facingDeg()), li=ctx.listener;
+  if(li.positionX){ li.positionX.setTargetAtTime(Lp.x,t,.3); li.positionY.value=0; li.positionZ.setTargetAtTime(Lp.z,t,.3);
+    li.forwardX.setTargetAtTime(fw.x,t,.3); li.forwardY.value=0; li.forwardZ.setTargetAtTime(fw.z,t,.3); li.upX.value=0; li.upY.value=1; li.upZ.value=0; }
+  else { li.setPosition(Lp.x,0,Lp.z); li.setOrientation(fw.x,0,fw.z,0,1,0); }
+  const want={}; fontes.forEach((f,i)=>{ if(CFG.ambiente[f.som]) want[f.som+'#'+i]=f; });
+  Object.keys(S3.srcs).forEach(k=>{ if(!want[k]) s3Kill(k); });
+  const base=(L.ambiente?L.ambiente.user*L.ambiente.dm:35)/100;
+  Object.entries(want).forEach(([k,f])=>{
+    let s=S3.srcs[k]; if(!s){ s=s3Make(f); if(!s) return; S3.srcs[k]=s; } s.f=f;
+    const P=srcPos(f), y=f.alt||0, d=Math.hypot(P.x-Lp.x,P.z-Lp.z,y);
+    if(s.p.positionX){ s.p.positionX.setTargetAtTime(P.x,t,.3); s.p.positionY.setTargetAtTime(y,t,.3); s.p.positionZ.setTargetAtTime(P.z,t,.3); } else s.p.setPosition(P.x,y,P.z);
+    s.lp.frequency.setTargetAtTime(Math.max(1200,18000*Math.exp(-d/40)),t,.3);
+    s.send.gain.setTargetAtTime(Math.min(.9,.15+d/25),t,.3);
+    s.g.gain.setTargetAtTime(base*(f.vol??1)*2,t,.5);
+    if(s.a.paused) s.a.play().catch(()=>{});
+  });
+  s3Draw();
+}
+function s3Draw(){
+  const c=$('radar'); if(!c) return; const g=c.getContext('2d'), W=c.width, C=W/2, k=(W/2-14)/RADAR_M;
+  g.clearRect(0,0,W,W); g.strokeStyle='#3a2f26';
+  for(let r=10;r<=RADAR_M;r+=10){ g.beginPath(); g.arc(C,C,r*k,0,7); g.stroke(); }
+  g.fillStyle='#c79a4b'; g.beginPath(); g.moveTo(C,C-9); g.lineTo(C-6,C+6); g.lineTo(C+6,C+6); g.fill();
+  const cfg=S3.cfg, fontes=(cfg&&cfg.fontes)||[]; const info=[];
+  if(!fontes.length){ $('s3info').textContent='sem fontes posicionadas'; return; }
+  const Lp=listenerPos(), a=-facingDeg()*Math.PI/180;
+  fontes.forEach(f=>{ const P=srcPos(f), dx=P.x-Lp.x, dz=P.z-Lp.z;
+    const rx=dx*Math.cos(a)-dz*Math.sin(a), rz=dx*Math.sin(a)+dz*Math.cos(a), d=Math.hypot(dx,dz);
+    const x=C+Math.max(-RADAR_M,Math.min(RADAR_M,rx))*k, y=C+Math.max(-RADAR_M,Math.min(RADAR_M,rz))*k;
+    g.fillStyle='#6fb3d9'; g.beginPath(); g.arc(x,y,5,0,7); g.fill(); g.fillStyle='#e9e1d3'; g.font='11px sans-serif'; g.fillText((CFG.ambiente[f.som]||{nome:f.som}).nome,x+7,y+4);
+    info.push(((CFG.ambiente[f.som]||{}).nome||f.som)+' a '+d.toFixed(1)+' m'); });
+  $('s3info').textContent='Ouvinte: '+(typeof cfg.ouvinte==='string'?cfg.ouvinte:'posição fixa')+' · olhando '+(cfg.olhando||'norte')+' · '+info.join(' · ');
+}
+async function s3Poll(j){
+  const e=j.espaco||null; S3.cfg=e;
+  const needMap=e&&((typeof e.ouvinte==='string')||(e.fontes||[]).some(f=>f.ficha));
+  if(needMap){ try{ S3.mapa=await (await fetch('mapa.json?'+Date.now(),{cache:'no-store'})).json(); }catch(x){} }
+  s3Update();
+}
+
+// ---- Efeitos: sons curtos disparados uma vez (tema.json -> "efeito": {som, dir/dist | pos | ficha, vol, atraso}) ----
+const FX={cat:{},buf:{},user:60,dm:1,seen:undefined,base:0,kchar:0.026,test:false};
+async function fxInit(){ try{ FX.cat=await (await fetch('sfx.json?'+Date.now(),{cache:'no-store'})).json(); }catch(e){ return; }
+  const sel=$('fxsel'); const byCat={}; Object.entries(FX.cat).forEach(([k,v])=>{(byCat[v.cat]=byCat[v.cat]||[]).push([k,v])});
+  Object.entries(byCat).forEach(([c,list])=>{ const og=document.createElement('optgroup'); og.label=c; list.forEach(([k,v])=>{const o=document.createElement('option'); o.value=k; o.textContent=v.nome; og.appendChild(o);}); sel.appendChild(og); });
+  $('vol_fx').oninput=e=>FX.user=+e.target.value;
+  $('fxtest').onclick=()=>{ if(!started){ $('fxnow').textContent='aperte "Tocar tudo" primeiro'; return; } fxPlay({som:sel.value,_agora:true}); };
+}
+async function fxBuffer(file){ if(FX.buf[file]) return FX.buf[file];
+  const ab=await (await fetch(SOM(file))).arrayBuffer(); FX.buf[file]=await R.ctx.decodeAudioData(ab); return FX.buf[file]; }
+async function fxPlay(e){
+  const item=FX.cat[e.som]; if(!item||!R.ctx) return;
+  const arr=item.arquivos, file=arr[(e.n!=null?(e.n-1):Math.floor(Math.random()*arr.length))%arr.length];
+  let b; try{ b=await fxBuffer(file); }catch(x){ return; }
+  const ctx=R.ctx, src=ctx.createBufferSource(), g=ctx.createGain(); src.buffer=b;
+  g.gain.value=(FX.user/100)*FX.dm*(e.vol??1);
+  src.connect(g);
+  const placed=e.dir!=null||e.pos!=null||e.ficha;
+  if(placed&&S3.cfg){ const p=ctx.createPanner(), send=ctx.createGain(); p.panningModel='HRTF'; p.distanceModel='inverse'; p.refDistance=2; p.rolloffFactor=1;
+    const P=srcPos(e), Lp=listenerPos(), y=e.alt||0, d=Math.hypot(P.x-Lp.x,P.z-Lp.z,y);
+    if(p.positionX){ p.positionX.value=P.x; p.positionY.value=y; p.positionZ.value=P.z; } else p.setPosition(P.x,y,P.z);
+    send.gain.value=Math.min(.9,.15+d/25); g.connect(p); p.connect(ctx.destination); p.connect(send); send.connect(R.conv); }
+  else g.connect(R.bus);
+  const when=e._agora?0:Math.max(0,(FX.base||0)+(e.em!=null?e.em*(FX.kchar||0.026):0)+(e.atraso||0)); src.start(ctx.currentTime+when);
+  $('fxnow').textContent='Último: '+item.nome+(placed?' ('+(e.dir||e.pos||e.ficha)+')':'');
+}
+function fxPoll(j){ const ef=j.efeito??null; const sig=JSON.stringify(ef);
+  if(FX.seen===undefined){ FX.seen=sig; return; } // não toca efeito antigo ao abrir a página
+  if(sig===FX.seen) return; FX.seen=sig; if(!ef||!started) return;
+  (Array.isArray(ef)?ef:[ef]).forEach(fxPlay); }
+fxInit();
+init();
+</script>
+</body>
+</html>
