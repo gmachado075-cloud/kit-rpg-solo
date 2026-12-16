@@ -1,6 +1,6 @@
 # Sua campanha e seus sons não vão para o git
 campanha/*
-!campanha/.gitkeep
+!campanha/config.md
 player/sons/*/*
 !player/sons/*/.gitkeep
 __pycache__/

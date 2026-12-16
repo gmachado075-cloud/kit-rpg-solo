@@ -1,0 +1,18 @@
+{
+  "titulo": "Região de Exemplo",
+  "subtitulo": "Dados fictícios",
+  "w": 1000, "h": 700,
+  "montanhas": [[560, 60], [720, 30], [960, 60], [980, 220], [800, 260], [600, 230]],
+  "agua": [{"nome": "Rio", "pts": [[760, 220], [620, 400], [480, 700]]}],
+  "estradas": [
+    {"nome": "Estrada de Exemplo", "pts": [[200, 470], [430, 380], [740, 180]], "tipo": "principal"},
+    {"nome": "Atalho", "pts": [[200, 470], [300, 640]], "tipo": "incerta"}
+  ],
+  "lugares": [
+    {"n": "Vila Exemplo", "t": "cidade", "x": 200, "y": 470, "estado": "atual", "nota": "Ponto de partida"},
+    {"n": "Acampamento", "t": "acampamento", "x": 430, "y": 360, "estado": "visitado", "nota": "Perto da estrada"},
+    {"n": "Forte Exemplo", "t": "forte", "x": 740, "y": 170, "estado": "rumor", "nota": "Ninguém confirmou"},
+    {"n": "Lugar sem nome", "t": "desconhecido", "x": 300, "y": 620, "estado": "rumor", "nota": ""}
+  ],
+  "nevoa": [{"cx": 880, "cy": 580, "r": 150}]
+}
